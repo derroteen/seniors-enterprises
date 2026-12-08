@@ -12,6 +12,7 @@ import type {
   UpdateOrderPaymentInput,
 } from "@/lib/data/types";
 import type { StoreRepository } from "@/lib/data/repository";
+import { InsufficientStockError } from "@/lib/data/errors";
 import { mockCategories, mockProducts } from "@/lib/data/mock/products";
 import { getDeliveryFee } from "@/lib/config/delivery";
 import {
@@ -254,7 +255,13 @@ export const mockRepository: StoreRepository = {
         throw new Error("A selected product variant is no longer available.");
       }
       if (item.quantity > variant.stock_quantity) {
-        throw new Error(`Not enough stock is available for ${product.name}.`);
+        throw new InsufficientStockError({
+          product: product.name,
+          size: variant.size,
+          color: variant.color,
+          requested: item.quantity,
+          available: variant.stock_quantity,
+        });
       }
 
       return {

@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireAdminAction, requireAdminPage } from "@/lib/admin/auth";
+import { insufficientStockFromMessage } from "@/lib/data/errors";
 import { generateSku, makeSkuUnique, stockRowKey } from "@/lib/admin/variants";
 import type { Product, ProductImage, ProductVariant } from "@/lib/data/types";
 import { createClient } from "@/lib/supabase/server";
@@ -602,7 +603,10 @@ export async function updateOrderStatus(orderNumber: string, status: string) {
     .select("order_number")
     .maybeSingle();
   if (error) {
-    throw new Error(`Could not update order status: ${error.message}`);
+    const stockError = insufficientStockFromMessage(error.message);
+    throw new Error(
+      stockError?.message ?? `Could not update order status: ${error.message}`,
+    );
   }
   if (!data) {
     throw new Error(`Order ${parsedOrderNumber} was not found.`);

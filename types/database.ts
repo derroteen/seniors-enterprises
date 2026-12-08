@@ -114,6 +114,7 @@ export interface Database {
           payment_status: Database["public"]["Enums"]["payment_status"];
           paystack_reference: string | null;
           created_at: string;
+          stock_reserved_at: string | null;
         },
         {
           id?: string;
@@ -130,6 +131,7 @@ export interface Database {
           payment_status?: Database["public"]["Enums"]["payment_status"];
           paystack_reference?: string | null;
           created_at?: string;
+          stock_reserved_at?: string | null;
         }
       >;
       order_items: TableDefinition<
@@ -190,6 +192,26 @@ export interface Database {
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
+      };
+      place_order: {
+        Args: {
+          p_user_id: string | null;
+          p_customer_name: string;
+          p_email: string;
+          p_phone: string;
+          p_delivery_address: Json;
+          p_delivery_fee_kes: number;
+          p_items: Json;
+        };
+        Returns: string;
+      };
+      reserve_order_stock: {
+        Args: { p_order_id: string };
+        Returns: undefined;
+      };
+      release_order_stock: {
+        Args: { p_order_id: string };
+        Returns: undefined;
       };
     };
     Enums: {

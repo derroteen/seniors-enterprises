@@ -6,6 +6,7 @@ import { checkoutFormSchema } from "@/lib/checkout/schema";
 import { getCurrentUserId } from "@/lib/auth/session";
 import { getKenyanCountyByName } from "@/lib/config/kenya-locations";
 import { dataRepository } from "@/lib/data";
+import { InsufficientStockError } from "@/lib/data/errors";
 import type { Order } from "@/lib/data/types";
 
 const checkoutOrderSchema = checkoutFormSchema
@@ -99,7 +100,10 @@ export async function createCheckoutOrder(
     console.error("Could not create checkout order.", error);
     return {
       ok: false,
-      message: "We couldn't create your order. Please check availability and try again.",
+      message:
+        error instanceof InsufficientStockError
+          ? error.message
+          : "We couldn't create your order. Please check availability and try again.",
     };
   }
 }

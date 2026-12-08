@@ -15,6 +15,7 @@ import type {
   ProductSort,
   UpdateOrderPaymentInput,
 } from "@/lib/data/types";
+import { insufficientStockFromMessage } from "@/lib/data/errors";
 import { getDeliveryFee } from "@/lib/config/delivery";
 import {
   NEUTRAL_COLOR,
@@ -395,50 +396,6 @@ export const supabaseRepository: StoreRepository = {
     }
 
     const adminClient = createAdminClient();
-    const { data: variants, error: variantsError } = await adminClient
-      .from("product_variants")
-      .select("*")
-      .in("id", variantIds);
-    throwOnQueryError("Checking selected product variants", variantsError);
-
-    const variantById = new Map(
-      (variants ?? []).map((variant) => [variant.id, variant]),
-    );
-    if (variantById.size !== variantIds.length) {
-      throw new Error("A selected product variant is no longer available.");
-    }
-
-    const productIds = [...new Set((variants ?? []).map((variant) => variant.product_id))];
-    const { data: products, error: productsError } = await adminClient
-      .from("products")
-      .select("id, name, base_price_kes, is_active")
-      .in("id", productIds);
-    throwOnQueryError("Checking selected products", productsError);
-
-    const productById = new Map((products ?? []).map((product) => [product.id, product]));
-    const lineItems = input.items.map((item) => {
-      const variant = variantById.get(item.variant_id);
-      const product = variant ? productById.get(variant.product_id) : undefined;
-      if (!variant || !product || !product.is_active) {
-        throw new Error("A selected product is no longer available.");
-      }
-      if (variant.stock_quantity < item.quantity) {
-        throw new Error(`Not enough stock is available for ${product.name}.`);
-      }
-
-      return {
-        product_id: product.id,
-        variant_id: variant.id,
-        product_name_snapshot: `${product.name} (${variant.size}, ${variant.color})`,
-        unit_price_kes: variant.price_override_kes ?? product.base_price_kes,
-        quantity: item.quantity,
-      };
-    });
-
-    const subtotalKes = lineItems.reduce(
-      (subtotal, item) => subtotal + item.unit_price_kes * item.quantity,
-      0,
-    );
     const county =
       input.delivery_address.county_code !== undefined
         ? undefined
@@ -450,54 +407,55 @@ export const supabaseRepository: StoreRepository = {
       input.delivery_address.town,
     );
     const deliveryAddress: DeliveryAddress = input.delivery_address;
-    const { data: order, error: orderError } = await adminClient
-      .from("orders")
-      .insert({
-        user_id: input.user_id ?? null,
-        customer_name: input.customer_name,
-        email: input.email,
-        phone: input.phone,
-        delivery_address: {
+
+    // place_order validates variants, computes prices from the database,
+    // inserts the order and items, and reserves stock — all in one
+    // transaction, so a stock failure means no order exists.
+    const { data: orderId, error: orderError } = await adminClient.rpc(
+      "place_order",
+      {
+        p_user_id: input.user_id ?? null,
+        p_customer_name: input.customer_name,
+        p_email: input.email,
+        p_phone: input.phone,
+        p_delivery_address: {
           county: deliveryAddress.county,
           ...(countyCode !== undefined ? { county_code: countyCode } : {}),
           town: deliveryAddress.town,
           street: deliveryAddress.street,
           landmark: deliveryAddress.landmark,
         },
-        subtotal_kes: subtotalKes,
-        delivery_fee_kes: deliveryFeeKes,
-        total_kes: subtotalKes + deliveryFeeKes,
-        status: "pending",
-        payment_status: "pending",
-        paystack_reference: null,
-      })
+        p_delivery_fee_kes: deliveryFeeKes,
+        p_items: input.items.map((item) => ({
+          variant_id: item.variant_id,
+          quantity: item.quantity,
+        })),
+      },
+    );
+
+    if (orderError) {
+      const stockError = insufficientStockFromMessage(orderError.message);
+      if (stockError) {
+        throw stockError;
+      }
+      throwOnQueryError("Creating order", orderError);
+    }
+    if (!orderId) {
+      throw new Error("The order could not be created.");
+    }
+
+    const { data: order, error: loadError } = await adminClient
+      .from("orders")
       .select("*")
+      .eq("id", orderId)
       .single();
 
-    throwOnQueryError("Creating order", orderError);
+    throwOnQueryError("Loading created order", loadError);
     if (!order) {
       throw new Error("The order could not be created.");
     }
 
-    const { data: items, error: itemsError } = await adminClient
-      .from("order_items")
-      .insert(lineItems.map((item) => ({ ...item, order_id: order.id })))
-      .select("*");
-
-    if (itemsError) {
-      const { error: cleanupError } = await adminClient
-        .from("orders")
-        .delete()
-        .eq("id", order.id);
-      if (cleanupError) {
-        throw new Error(
-          `Saving order items failed: ${itemsError.message}. Removing the incomplete order also failed: ${cleanupError.message}`,
-        );
-      }
-      throw new Error(`Saving order items failed: ${itemsError.message}`);
-    }
-
-    return mapOrder(order, items ?? []);
+    return getFullOrder(adminClient, order);
   },
 
   async getOrderByNumber(
