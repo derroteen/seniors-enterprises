@@ -7,6 +7,7 @@ import {
   uploadProductImage,
 } from "@/app/admin/actions";
 import { ProductPhotos, type PendingPhoto } from "@/components/admin/product-photos";
+import { useToast } from "@/components/admin/toast";
 import {
   VariantBuilder,
   type VariantPayloadRow,
@@ -45,6 +46,7 @@ export function ProductForm({
   onClose,
 }: ProductFormProps) {
   const productId = product?.id ?? null;
+  const toast = useToast();
   const [loadedProductId, setLoadedProductId] = useState<string | null>(productId);
 
   const [name, setName] = useState(product?.name ?? "");
@@ -147,6 +149,7 @@ export function ProductForm({
   async function uploadPendingPhoto(
     photo: PendingPhoto,
     targetProductId: string,
+    notify = true,
   ): Promise<boolean> {
     setPendingPhotos((current) =>
       current.map((entry) =>
@@ -163,6 +166,9 @@ export function ProductForm({
         current.filter((entry) => entry.id !== photo.id),
       );
       URL.revokeObjectURL(photo.previewUrl);
+      if (notify) {
+        toast.success("Photo uploaded");
+      }
       return true;
     } catch (uploadError) {
       setPendingPhotos((current) =>
@@ -248,7 +254,7 @@ export function ProductForm({
       const queued = pendingPhotos.filter((photo) => photo.status === "ready");
       let photoFailures = 0;
       for (const photo of queued) {
-        const uploaded = await uploadPendingPhoto(photo, targetProductId);
+        const uploaded = await uploadPendingPhoto(photo, targetProductId, false);
         if (!uploaded) {
           photoFailures += 1;
         }

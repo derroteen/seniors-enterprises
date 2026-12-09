@@ -7,6 +7,7 @@ import {
   deleteProductImage,
   reorderProductImages,
 } from "@/app/admin/actions";
+import { useToast } from "@/components/admin/toast";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { prepareProductImage } from "@/lib/admin/images";
@@ -46,6 +47,7 @@ export function ProductPhotos({
   onPendingPhotosChange,
   onUploadPhoto,
 }: ProductPhotosProps) {
+  const toast = useToast();
   const [images, setImages] = useState<ProductImage[]>(imagesProp);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -175,6 +177,7 @@ export function ProductPhotos({
     setError("");
     try {
       setImages(await reorderProductImages(productId, orderedIds));
+      toast.success("Photos reordered");
     } catch (actionError) {
       setError(
         actionError instanceof Error ? actionError.message : "Photos could not be reordered.",
@@ -192,6 +195,7 @@ export function ProductPhotos({
     setError("");
     try {
       setImages(await deleteProductImage(image.id));
+      toast.success("Photo deleted");
     } catch (actionError) {
       setError(
         actionError instanceof Error ? actionError.message : "The photo could not be removed.",

@@ -24,6 +24,7 @@ import {
 } from "@/lib/admin/stock";
 import { ProductForm } from "@/components/admin/product-form";
 import { ProductsPanel } from "@/components/admin/products-panel";
+import { useToast } from "@/components/admin/toast";
 import { Container } from "@/components/ui/container";
 import { Section } from "@/components/ui/section";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -107,6 +108,7 @@ export function AdminDashboard({
   initialOrders,
 }: AdminDashboardProps) {
   const router = useRouter();
+  const toast = useToast();
   const catalog = initialCatalog;
   const orders = initialOrders;
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
@@ -189,6 +191,11 @@ export function AdminDashboard({
   }
 
   function handleProductSaved(product: Product, warnings: string[]) {
+    toast.success(
+      editingProductId
+        ? "Product updated successfully"
+        : "Product created successfully",
+    );
     setEditingProductId(product.id);
     setEditingSnapshot({ product, productsRef: catalog.products });
     setFormError("");
@@ -232,6 +239,11 @@ export function AdminDashboard({
         setEditingCategoryId(null);
         setFormError("");
         setFormMessage("Category saved.");
+        toast.success(
+          editingCategoryId
+            ? "Category updated successfully"
+            : "Category created successfully",
+        );
         router.refresh();
       } catch (error) {
         setFormError(showError(error, "Category could not be saved."));
@@ -255,6 +267,7 @@ export function AdminDashboard({
         }
         setFormError("");
         setFormMessage("Product deleted.");
+        toast.success(`Product "${product.name}" deleted`);
         router.refresh();
       } catch (error) {
         setFormError(showError(error, "Product could not be deleted."));
@@ -270,6 +283,7 @@ export function AdminDashboard({
     startTransition(async () => {
       try {
         await updateOrderStatusAction(orderNumber, status);
+        toast.success(`Order ${orderNumber} marked as ${status}`);
         router.refresh();
       } catch (error) {
         setOrderError(showError(error, "Order status could not be changed."));
